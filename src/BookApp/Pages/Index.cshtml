@@ -1,0 +1,32 @@
+@page
+@model BookApp.Pages.IndexModel
+@{
+    ViewData["Title"] = "My Book Library";
+}
+
+<div class="container">
+    <h1>📚 My Book Library</h1>
+    <p class="subtitle">Served by ASP.NET Core &middot; deployed automatically via GitHub Actions</p>
+
+    <table class="book-table">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Author</th>
+                <th>Year</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var book in Model.Books)
+            {
+                <tr>
+                    <td>@book.Title</td>
+                    <td>@book.Author</td>
+                    <td>@book.Year</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <p class="footer">Version 1 &middot; @Model.Books.Count books in the library</p>
+</div>

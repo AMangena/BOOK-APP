@@ -1,0 +1,94 @@
+name: Build, Test and Deploy
+
+# ─────────────────────────────────────────────────────────────
+# WHEN does this run?
+#   - push to main         → full pipeline: build/test, then deploy
+#   - pull request to main → build/test ONLY (the safety net)
+# ─────────────────────────────────────────────────────────────
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  # 👇 CHANGE THIS to the exact name of your Azure Web App
+  AZURE_WEBAPP_NAME: 'my-book-app'
+  PUBLISH_DIR: './publish'
+
+jobs:
+  # ═══════════════════════════════════════════════════════════
+  # JOB 1 — CI: get the code, build it, test it, package it
+  # Runs on EVERY push and EVERY pull request.
+  # ═══════════════════════════════════════════════════════════
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test --configuration Release --no-build --verbosity normal
+
+      - name: Publish (package the app)
+        run: dotnet publish src/BookApp/BookApp.csproj --configuration Release --no-restore --output ${{ env.PUBLISH_DIR }}
+
+      # The deploy job runs on a SEPARATE, fresh machine that can't see
+      # these files — so we upload them as an "artifact" to hand them over.
+      - name: Upload published app as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: published-app
+          path: ${{ env.PUBLISH_DIR }}
+
+  # ═══════════════════════════════════════════════════════════
+  # JOB 2 — CD: deploy the packaged app to Azure (passwordless / OIDC)
+  #   needs: build            → REASON 3: only runs if 'build' fully passed
+  #   if: push                → never deploy on a pull request
+  #   environment: production → REASON 4: pauses for human approval
+  #   permissions: id-token   → lets this job request an OIDC token from GitHub
+  # ═══════════════════════════════════════════════════════════
+  deploy:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write     # REQUIRED for OIDC: allows requesting the federated token
+      contents: read      # allows reading the repo
+    steps:
+      # Fresh machine — pull the package the build job uploaded.
+      - name: Download the published app
+        uses: actions/download-artifact@v4
+        with:
+          name: published-app
+          path: ${{ env.PUBLISH_DIR }}
+
+      # Passwordless login. No secret password is stored anywhere — GitHub hands
+      # Azure a short-lived token, Azure verifies it against the federated
+      # credential you configured, and grants temporary access.
+      - name: Log in to Azure (OIDC, passwordless)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Because we're already logged in above, no publish-profile is needed here.
+      - name: Deploy to Azure Web App
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          package: ${{ env.PUBLISH_DIR }}
