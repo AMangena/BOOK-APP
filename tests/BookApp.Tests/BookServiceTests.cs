@@ -15,7 +15,7 @@ public class BookServiceTests
         var books = service.GetAllBooks();
 
         // Assert — if you add a book to BookService, update this number.
-        Assert.Equal(3, books.Count);
+        Assert.Equal(4, books.Count);
     }
 
     [Fact]
