@@ -14,7 +14,7 @@ on:
 env:
   DOTNET_VERSION: '8.0.x'
   # 👇 CHANGE THIS to the exact name of your Azure Web App
-  AZURE_WEBAPP_NAME: 'my-book-app'
+  AZURE_WEBAPP_NAME:  'book-app-amangena-2026'
   PUBLISH_DIR: './publish'
 
 jobs:
